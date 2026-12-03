@@ -9,11 +9,17 @@ It cleans the global IBTrACS best-track archive, then compares simple baselines 
 recurrent neural networks (LSTM, GRU) on held-out recent seasons, measuring great-circle track error in km
 against the National Hurricane Center's official 24-hour error as a benchmark.
 
-The work is organised as two studies:
+The work is organized as two separate experiments, matching the final report:
 
-- **Study A (notebooks 01–06, final evaluation in 08a–08b):** track-only forecasting on the full 1980–2024 record, with a locked 2020–2024 test set.
-- **Study B (notebooks 07a–07b):** a controlled experiment that adds steering winds from a second dataset, the
-  NCEP/NCAR Reanalysis 1, on its own chronological split of the years where both datasets are available.
+- **Experiment 1, track history only (notebooks 01–06, final evaluation in 08a–08b; "Study A" below):** the main
+  study, on the full 1980–2024 record with a locked 2020–2024 test set.
+- **Experiment 2, track history plus steering winds (notebooks 07a–07b; "Study B" below):** a controlled experiment
+  that retrains the same models with and without winds from a second dataset, the NCEP/NCAR Reanalysis 1, on its own
+  chronological split of the years where both datasets are available.
+
+Both use the same forecasting task, chronological season splits, metrics (mean great-circle error, skill over
+persistence) and storm-level paired bootstrap, and each opens its test set once. Because the splits differ, errors
+are compared only within an experiment.
 
 ## Project status
 
@@ -174,10 +180,15 @@ and first shown to reproduce its validation score exactly.
 - The round 1 GRU beat it by 0.8 km (0.3–1.4): the small tuning gains on validation did not carry over. The chosen model is kept, since switching after seeing test results would be selecting on the test set.
 - NHC's official Atlantic 24-hour error for 2020–2024 is about 63 km; the chosen GRU's North Atlantic error is about 2.4 times that. The worst forecasts are sudden stalls, loops and accelerations driven by the surrounding weather, which Study B shows is the information a track-only model lacks.
 
-## Study B results: adding steering winds (test seasons 2009–2013)
+## Study B (Experiment 2) results: adding steering winds
 
 Same 56,434 forecasts and split for every model; settings carried over unchanged from Study A. Errors are
 not comparable with Study A's, since the seasons differ.
+
+**Wind coverage and the split.** Winds exist for calendar years 1980–2012 except 2001 and 2009, and only forecasts
+whose origin falls in one of those years are used. The split is by storm season (train 1980–2004, validation
+2005–2008, test 2009–2013), so no forecast is dated 2001, 2009 or 2013: all 4,024 test forecasts fall in
+2010–2012, except 110 from December 2008 that belong to Southern Hemisphere storms of the 2009 season.
 
 | Model | Mean 24-h error | North Atlantic | Skill vs persistence | Gain from winds (95% CI) |
 |---|---|---|---|---|
