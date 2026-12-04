@@ -38,12 +38,14 @@ SOURCES = {
 def download(name: str, url: str, force: bool = False) -> Path:
     """Stream one file to data/raw/<name> and print its size and SHA-256."""
     dest = RAW / name
+    # So, a file that is already there is skipped, unless --force asks for a fresh copy.
     if dest.exists() and not force:
         print(f"[skip] {name} already present ({dest.stat().st_size / 1e6:.1f} MB)")
         return dest
     print(f"[get ] {url}")
     tmp = dest.with_suffix(dest.suffix + ".part")
     sha = hashlib.sha256()
+    # Here, the file is streamed in 1 MB chunks to a temporary name, with a checksum along the way.
     with requests.get(url, stream=True, timeout=60) as r:
         r.raise_for_status()
         with open(tmp, "wb") as f:
@@ -60,6 +62,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="re-download existing files")
     args = parser.parse_args()
     RAW.mkdir(parents=True, exist_ok=True)
+    # Then each dataset is fetched in turn.
     for name, url in SOURCES.items():
         download(name, url, args.force)
 

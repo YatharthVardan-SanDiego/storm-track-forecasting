@@ -43,6 +43,7 @@ def _ring_means(year: int, lat: np.ndarray, lon: np.ndarray, times: pd.Series, b
     """Ring-mean u and v at each level for forecasts that all fall in one calendar year.
 
     Returns an array (n, 6) ordered like RING_COLS."""
+    # So, first we open the year's winds and find the time step of every forecast origin.
     with xr.open_dataset(NCEP_DIR / f"ncep_winds_{year}.nc") as ds:
         ds = ds.sel(level=LEVELS)
         file_times = pd.DatetimeIndex(ds["time"].values)
@@ -53,6 +54,7 @@ def _ring_means(year: int, lat: np.ndarray, lon: np.ndarray, times: pd.Series, b
         v = ds["vwnd"].values.astype(np.float32)
         glat, glon = ds["lat"].values, ds["lon"].values
 
+    # Then the grid as a flat list of points, each weighted by cos(latitude), the area it covers.
     LAT, LON = np.meshgrid(glat, glon, indexing="ij")
     LAT, LON = LAT.ravel(), LON.ravel()
     coslat = np.cos(np.radians(LAT)).astype(np.float32)
@@ -60,6 +62,8 @@ def _ring_means(year: int, lat: np.ndarray, lon: np.ndarray, times: pd.Series, b
     u, v = u.reshape(len(file_times), n_lev, n_pts), v.reshape(len(file_times), n_lev, n_pts)
 
     out = np.empty((len(lat), 2 * n_lev), dtype=np.float32)
+    # Here, forecasts are handled in batches to keep memory small: for each one, we find the
+    # grid points 200-800 km away and average their winds, level by level.
     for s in range(0, len(lat), batch):
         e = min(s + batch, len(lat))
         dist = haversine_km(lat[s:e, None], lon[s:e, None], LAT[None, :], LON[None, :])
@@ -74,6 +78,8 @@ def _ring_means(year: int, lat: np.ndarray, lon: np.ndarray, times: pd.Series, b
 def steering_features(samples: pd.DataFrame) -> pd.DataFrame:
     """Steering features for every forecast origin in `samples` (which must carry LAT, LON,
     ISO_TIME and the persistence motion dx_m0, dy_m0). Rows whose year has no wind file get NaN."""
+    # Within this function, ring means are computed one calendar year at a time (one file each);
+    # forecasts in a year without a wind file are left as NaN.
     feats = np.full((len(samples), len(RING_COLS)), np.nan, dtype=np.float32)
     years = samples["ISO_TIME"].dt.year.to_numpy()
     have = available_years()
@@ -83,6 +89,8 @@ def steering_features(samples: pd.DataFrame) -> pd.DataFrame:
                                samples["ISO_TIME"][m])
 
     f = pd.DataFrame(feats, columns=RING_COLS, index=samples.index)
+    # Finally, the derived features: deep-layer mean, shear, the 24-h steering displacement,
+    # and how far that is from persistence.
     f["dlm_u"] = f[["u850", "u500", "u200"]].mean(axis=1)
     f["dlm_v"] = f[["v850", "v500", "v200"]].mean(axis=1)
     f["shear_u"], f["shear_v"] = f["u200"] - f["u850"], f["v200"] - f["v850"]

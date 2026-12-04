@@ -82,12 +82,15 @@ PRINT_CSS = """
 
 
 def export(nb_path: Path, chrome: str, tmp: Path) -> Path:
+    # So, first the notebook becomes HTML with its saved outputs (nothing is re-run).
     nb = nbformat.read(nb_path, as_version=4)
     html, _ = HTMLExporter(template_name="lab").from_notebook_node(nb, resources={"metadata": {"name": nb_path.stem}})
+    # Then the print styles and the table-fitting script go into the page.
     html = html.replace("</head>", PRINT_CSS + "</head>", 1)
     html_path = tmp / f"{nb_path.stem}.html"
     html_path.write_text(html, encoding="utf-8")
     pdf_path = OUT / f"{nb_path.stem}.pdf"
+    # Finally, headless Chrome prints the page to PDF, named like the notebook.
     subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run",
                     f"--user-data-dir={tmp / 'chrome-profile'}",       # throwaway profile, never the user's own
                     "--no-pdf-header-footer", "--virtual-time-budget=15000",
@@ -102,6 +105,7 @@ def main():
     parser.add_argument("--chrome", default=CHROME)
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
+    # Here, we pick the notebooks to export (all of them unless names are given).
     paths = sorted(NOTEBOOKS.glob("*.ipynb"))
     if args.names:
         paths = [p for p in paths if p.stem in args.names]

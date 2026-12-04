@@ -90,6 +90,7 @@ def fetch(var: str, year: int) -> xr.DataArray:
 
 def check(da: xr.DataArray, year: int) -> None:
     """Make sure the year is complete: every 6-hourly time present, no missing values."""
+    # So, every 6-hourly time of the year must be present, in order.
     expected = pd.date_range(f"{year}-01-01", f"{year}-12-31 18:00", freq="6h")
     times = pd.DatetimeIndex(da["time"].values)
     if len(times) != len(expected) or not (times == expected).all():
@@ -106,6 +107,7 @@ def download_year(year: int) -> None:
         print(f"[skip] {year} already downloaded", flush=True)
         return
     t0 = time.time()
+    # Here, both wind components are fetched and checked before anything is written.
     winds = {}
     for var in ("uwnd", "vwnd"):
         da = fetch(var, year)
@@ -118,6 +120,7 @@ def download_year(year: int) -> None:
     ds = xr.Dataset(winds)
     ds.attrs.update(source="NCEP/NCAR Reanalysis 1, NOAA PSL (Kalnay et al., 1996)",
                     subset=f"levels {LEVELS} hPa, lat {LAT_N} to {LAT_S}, 6-hourly")
+    # Then the winds are packed to 0.01 m/s integers and compressed, to keep files small.
     enc = {v: {"dtype": "int16", "scale_factor": 0.01, "_FillValue": -32768, "zlib": True, "complevel": 4}
            for v in winds}
     tmp = dest.with_suffix(".nc.part")
@@ -132,6 +135,8 @@ def main():
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
+    # Within the main loop, a failed year doesn't stop the others; it is listed at the end so a
+    # re-run fetches only what is missing.
     failed = []
     for year in args.years:
         try:

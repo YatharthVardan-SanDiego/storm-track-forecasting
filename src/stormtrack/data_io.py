@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 
+# So, all paths are worked out from the repository root, wherever the code is run from.
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed"
@@ -42,6 +43,7 @@ def load_hurdat2(path=HURDAT2_TXT) -> pd.DataFrame:
     lines) with that many data lines. Positions are given like "28.0N" and
     "94.8W" and are converted to signed decimal degrees.
     """
+    # Here, we walk the file one storm at a time: a header line, then that storm's data lines.
     rows = []
     with open(path) as f:
         lines = iter(f)
@@ -49,6 +51,7 @@ def load_hurdat2(path=HURDAT2_TXT) -> pd.DataFrame:
             atcf_id, name, n = [p.strip() for p in header.split(",")[:3]]
             for _ in range(int(n)):
                 p = [v.strip() for v in next(lines).split(",")]
+                # Positions like "28.0N" and "94.8W" become signed degrees (south and west are negative).
                 lat = float(p[4][:-1]) * (1 if p[4][-1] == "N" else -1)
                 lon = float(p[5][:-1]) * (1 if p[5][-1] == "E" else -1)
                 rows.append({
@@ -58,6 +61,7 @@ def load_hurdat2(path=HURDAT2_TXT) -> pd.DataFrame:
                     "WIND": int(p[6]), "PRES": int(p[7]),
                 })
     df = pd.DataFrame(rows)
+    # HURDAT2 marks missing pressure as -999, so those become proper missing values.
     df.loc[df["PRES"] < 0, "PRES"] = pd.NA  # -999 = missing
     return df
 
@@ -73,4 +77,5 @@ def load_clean(path=CLEAN_TRACKS) -> pd.DataFrame:
     """
     df = pd.read_csv(path, keep_default_na=False, na_values=[""],
                      parse_dates=["ISO_TIME"], low_memory=False)
+    # Finally, rows come back in track order, segment by segment and time by time.
     return df.sort_values(["SEG_ID", "ISO_TIME"]).reset_index(drop=True)

@@ -21,17 +21,20 @@ Both use the same forecasting task, chronological season splits, metrics (mean g
 persistence) and storm-level paired bootstrap, and each opens its test set once. Because the splits differ, errors
 are compared only within an experiment.
 
-## Project status
+## Required code elements (where to find each)
 
-| Stage (rubric section) | Notebook | Status |
+| Required element (course rubric) | Experiment 1: track history only | Experiment 2: track + steering winds |
 |---|---|---|
-| Data Cleaning | `notebooks/01_data_cleaning.ipynb` | Done |
-| EDA | `notebooks/02_eda.ipynb` | Done |
-| Model / Pipeline Design & Building | `notebooks/03_baselines.ipynb` (shared pipeline + baselines) | Done |
-| Model Training | `notebooks/03_baselines.ipynb` (baselines), `notebooks/04_lstm_gru.ipynb` (LSTM/GRU) | Done |
-| Model Optimization | `notebooks/05_tuning.ipynb` (round 1), `notebooks/06_tuning_bayesian.ipynb` (round 2) | Done |
-| Data Sources, Feature Engineering, Training, Evaluation (Study B: steering winds) | `notebooks/07a_steering_winds_xgboost.ipynb`, `notebooks/07b_steering_winds_gru.ipynb` | Done |
-| Model / Pipeline Analysis & Discussion (Study A final test) | `notebooks/08a_final_test_baselines.ipynb`, `notebooks/08b_final_test_analysis.ipynb` | Done |
+| Data Cleaning | `notebooks/01_data_cleaning.ipynb`; downloads in `scripts/download_data.py` | `scripts/download_ncep.py` (download and integrity checks); `notebooks/07a_…` sections 1–3 |
+| Exploratory Data Analysis | `notebooks/02_eda.ipynb` | `notebooks/07a_…` section 4 (wind coverage, balance, correlations, recurvature, beta drift) |
+| Model / Pipeline Design & Building | `notebooks/03_baselines.ipynb`; shared pipeline `src/stormtrack/windows.py`; network `src/stormtrack/rnn.py` | steering features `src/stormtrack/steering.py`; `notebooks/07a_…` section 3 |
+| Model Training | `notebooks/03_baselines.ipynb` (baselines), `notebooks/04_lstm_gru.ipynb` (LSTM/GRU) | `notebooks/07a_…` (ridge, XGBoost), `notebooks/07b_steering_winds_gru.ipynb` (GRU) |
+| Model Optimization | `notebooks/05_tuning.ipynb` (round 1), `notebooks/06_tuning_bayesian.ipynb` (round 2, Optuna) | settings carried over unchanged from Experiment 1 (by design) |
+| Model / Pipeline Analysis & Discussion | `notebooks/08a_final_test_baselines.ipynb`, `notebooks/08b_final_test_analysis.ipynb` (locked 2020–2024 test) | `notebooks/07a_…` sections 6–10, `notebooks/07b_…` (test 2010–2012) |
+| Report figures | `scripts/make_report_figures.py`, `scripts/learning_curve_final.py`, `scripts/headline_figure.py` | same |
+
+Every notebook explains each step in prose before its code, every code cell is commented, and each notebook's saved
+outputs are exported to `reports/notebook_pdfs/`. All notebooks have been run end to end with the outputs shown.
 
 ## Data
 
@@ -55,6 +58,20 @@ python scripts/download_ncep.py   # NCEP winds for Study B; re-run to resume aft
 jupyter notebook                  # then run notebooks 01 to 08b in order
 ```
 
+Notebooks must run in order, since each saves files the next ones read (clean tracks, predictions, trained models in
+`models/`). Training uses the Apple GPU (MPS) when available and the CPU otherwise. Running all ten notebooks takes
+about 40 minutes on an Apple M4, about 15 of them in notebook 06's Bayesian search; the NCEP download takes a
+couple of hours because NOAA's server rate-limits requests. XGBoost and PyTorch are deliberately
+never loaded in the same notebook (their OpenMP libraries conflict on macOS); predictions pass between them through
+saved files. After the notebooks, the report figures and the notebook PDFs are produced by:
+
+```bash
+python scripts/make_report_figures.py
+python scripts/learning_curve_final.py
+python scripts/headline_figure.py
+python scripts/export_notebook_pdfs.py
+```
+
 ## Files
 
 | Path | Description |
@@ -67,7 +84,19 @@ jupyter notebook                  # then run notebooks 01 to 08b in order
 | `scripts/headline_figure.py` | Reloads the six saved Experiment 2 networks, checks they reproduce the saved test errors, and draws the report's headline figure: Hurricane Sandy's actual track against each model's 24-h forecasts, plus the error ladder of both experiments (`reports/figures/report/r12_headline_sandy.png`). |
 | `scripts/learning_curve_final.py` | Re-trains the final (round 2) GRU once with seed 42, exactly as in notebook 06, records training and validation error per epoch (`data/processed/learning_curve_final.csv`), and draws the report's learning-curve figure. |
 | `scripts/make_report_figures.py` | Redraws the main results at one-column size for the final report (track map, persistence by latitude, network architecture, final test results, error by latitude, Katrina steering flow, Study B results) from the files the notebooks saved; writes `reports/figures/report/`. |
-| `reports/figures/report/` | Column-sized figures for the report (`r1_`–`r11_`), produced by `scripts/make_report_figures.py` (and `r10_` by `scripts/learning_curve_final.py`). |
+| `reports/figures/report/` | Column-sized figures for the report (`r1_`–`r12_`), produced by `scripts/make_report_figures.py` (and `r10_` by `scripts/learning_curve_final.py`, and `r12_` by `scripts/headline_figure.py`). |
+| `reports/figures/report/r1_track_map.png` | Report Figure 1: every cleaned track (1980–2024), colored by basin. |
+| `reports/figures/report/r2_persistence_by_latitude.png` | Persistence error and share of storms moving east, by latitude (Data Summary draft). |
+| `reports/figures/report/r3_architecture.png` | Report Figure 2: architecture of the final GRU network. |
+| `reports/figures/report/r4_final_test_results.png` | Report Figure 6: Experiment 1 test errors of every model, all basins and North Atlantic, vs NHC. |
+| `reports/figures/report/r5_test_error_by_latitude.png` | Report Figure 7: Experiment 1 test error by latitude band. |
+| `reports/figures/report/r6_steering_katrina.png` | Report Figure 3: steering flow and the 200–800 km ring around Hurricane Katrina (2005). |
+| `reports/figures/report/r7_studyb_test_results.png` | Report Figure 8: Experiment 2 test errors with and without steering winds. |
+| `reports/figures/report/r8_motion_autocorrelation.png` | Autocorrelation of 6-hour storm motion over 6–72 h (Data Summary draft). |
+| `reports/figures/report/r9_wind_vs_motion_by_latitude.png` | Steering wind vs storm motion by latitude (Data Summary draft). |
+| `reports/figures/report/r10_learning_curve_final.png` | Report Figure 5: training and validation error per epoch of the final GRU. |
+| `reports/figures/report/r11_optuna_history.png` | Report Figure B1: round 2 Optuna search history. |
+| `reports/figures/report/r12_headline_sandy.png` | Report Figure 4 (headline): Hurricane Sandy's track vs each model's 24-h forecasts, and both experiments' error ladder. |
 | `scripts/download_data.py` | Downloads IBTrACS and HURDAT2 into `data/raw/`, skipping files already present and printing size and checksum. |
 | `src/stormtrack/__init__.py` | Marks `stormtrack` as a Python package of shared helpers. |
 | `src/stormtrack/data_io.py` | Loaders: `load_ibtracs()` reads the IBTrACS CSV (skips the units row, keeps basin code "NA" as text); `load_hurdat2()` parses the HURDAT2 text format into one row per fix; `load_clean()` reads the cleaned table from notebook 01 (also keeping "NA" as text). |
@@ -128,6 +157,16 @@ jupyter notebook                  # then run notebooks 01 to 08b in order
 | `data/raw/` | Raw downloads (not tracked). |
 | `data/processed/` | Notebook outputs, not tracked: `tracks_clean.csv.gz` (105,747 clean fixes), `cleaning_log.csv` (rows kept at each step), `eda_baselines.csv` (naive-forecast errors by split, from notebook 02), `preds_val_baselines.csv` (per-forecast validation errors and positions of each baseline, from notebook 03), `preds_val_rnn.csv` (per-forecast validation errors of the LSTM and GRU ensembles, from notebook 04), `preds_val_tuned.csv` and `tuning_log.csv` (tuned ensembles' errors and every tuning run, from notebook 05), `optuna_trials.csv` and `preds_val_round2.csv` (every Optuna trial and the round 2 ensemble's errors, from notebook 06), `steering_features.csv.gz` and `preds_studyb_xgb.csv` (Study B features, split and errors, from notebook 07a), `preds_studyb_gru.csv` (Study B GRU errors, from notebook 07b), `preds_test_baselines.csv` (baselines' test errors and positions, from 08a), `preds_test_all.csv` and `final_results_test.csv` (every model's test errors and the final table, from 08b). |
 | `reports/notebook_pdfs/` | PDF export of every notebook for the course submission, one per notebook with the same name (`01_data_cleaning.pdf` … `08b_final_test_analysis.pdf`), made from the saved outputs by `scripts/export_notebook_pdfs.py`. |
+| `reports/notebook_pdfs/01_data_cleaning.pdf` | PDF of `notebooks/01_data_cleaning.ipynb` with all outputs. |
+| `reports/notebook_pdfs/02_eda.pdf` | PDF of `notebooks/02_eda.ipynb` with all outputs. |
+| `reports/notebook_pdfs/03_baselines.pdf` | PDF of `notebooks/03_baselines.ipynb` with all outputs. |
+| `reports/notebook_pdfs/04_lstm_gru.pdf` | PDF of `notebooks/04_lstm_gru.ipynb` with all outputs. |
+| `reports/notebook_pdfs/05_tuning.pdf` | PDF of `notebooks/05_tuning.ipynb` with all outputs. |
+| `reports/notebook_pdfs/06_tuning_bayesian.pdf` | PDF of `notebooks/06_tuning_bayesian.ipynb` with all outputs. |
+| `reports/notebook_pdfs/07a_steering_winds_xgboost.pdf` | PDF of `notebooks/07a_steering_winds_xgboost.ipynb` with all outputs. |
+| `reports/notebook_pdfs/07b_steering_winds_gru.pdf` | PDF of `notebooks/07b_steering_winds_gru.ipynb` with all outputs. |
+| `reports/notebook_pdfs/08a_final_test_baselines.pdf` | PDF of `notebooks/08a_final_test_baselines.ipynb` with all outputs. |
+| `reports/notebook_pdfs/08b_final_test_analysis.pdf` | PDF of `notebooks/08b_final_test_analysis.ipynb` with all outputs. |
 
 ## Cleaning results (summary)
 
@@ -240,4 +279,14 @@ Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O.,
 
 ## AI-tool disclosure
 
-Claude (Anthropic) was used to help with documentation in this repository. All code was supervised , reviewed, run, and checked by the author.
+Claude (Anthropic, 2026), an AI assistant, was used throughout this project as a coding and writing aid:
+
+- **Code:** helped draft the notebooks, the helper modules in `src/stormtrack/`, and the scripts in `scripts/`, and
+  helped debug them (for example, the NCEP download's rate-limit handling and the XGBoost/PyTorch OpenMP conflict).
+- **Explanations and documentation:** helped draft the prose explanations in each notebook, the code comments, and
+  this README.
+- **What the author did:** chose the topic, data, and methods; directed every step; reviewed, ran, and checked all
+  code; verified every reported number against the saved outputs; and made all modeling decisions, including the
+  pre-registered model-selection rule and the decision to add a second dataset.
+
+Each notebook also ends with a short AI-tool disclosure. No AI output was used without being run and checked.

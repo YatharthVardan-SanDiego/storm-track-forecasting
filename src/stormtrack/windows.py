@@ -28,9 +28,12 @@ def build_samples(df: pd.DataFrame, history: int = HISTORY, lead: int = LEAD) ->
     between consecutive history fixes, expressed in the origin's km frame.
     """
     d = df.sort_values(["SEG_ID", "ISO_TIME"]).reset_index(drop=True)
+    # So, first we number the fixes within each continuous segment, so we know how much
+    # history sits behind each one and how much track lies ahead of it.
     g = d.groupby("SEG_ID")
     i = g.cumcount()
     n = g["LAT"].transform("size")
+    # Here, a fix can be a forecast origin only with enough history behind it and a fix 24 h ahead.
     origin = (i >= history - 1) & (i <= n - lead - 1)
 
     lat0 = d["LAT"]
@@ -41,6 +44,7 @@ def build_samples(df: pd.DataFrame, history: int = HISTORY, lead: int = LEAD) ->
     })
 
     # Motion over each of the history steps, in the origin's km frame
+    # Next, the motion over each history step, measured in the origin's east/north km frame.
     for k in range(history - 1):
         la_a, lo_a = g["LAT"].shift(k), g["LON"].shift(k)          # later fix of the step
         la_b, lo_b = g["LAT"].shift(k + 1), g["LON"].shift(k + 1)  # earlier fix of the step
@@ -48,6 +52,8 @@ def build_samples(df: pd.DataFrame, history: int = HISTORY, lead: int = LEAD) ->
         out[f"dy_m{k}"] = (la_a - la_b) * KM_PER_DEG
 
     # Location, season and intensity at the origin
+    # Then where and when the storm is, and how strong, as plain inputs (longitude and day of
+    # year as sine/cosine so there is no jump at the date line or the new year).
     out["lat"] = lat0
     out["sin_lon"], out["cos_lon"] = np.sin(np.radians(d["LON"])), np.cos(np.radians(d["LON"]))
     doy = d["ISO_TIME"].dt.dayofyear
@@ -58,6 +64,7 @@ def build_samples(df: pd.DataFrame, history: int = HISTORY, lead: int = LEAD) ->
     out["dist2land_km"] = d["DIST2LAND"]
 
     # Target: displacement to the fix `lead` steps ahead, plus the true position for scoring
+    # Finally, the target: where the storm actually was 24 h later, in the same km frame.
     la_t, lo_t = g["LAT"].shift(-lead), g["LON"].shift(-lead)
     out["dx_target"] = wrap_lon(lo_t - d["LON"]) * KM_PER_DEG * coslat
     out["dy_target"] = (la_t - lat0) * KM_PER_DEG
@@ -108,12 +115,15 @@ def build_sequences(df: pd.DataFrame, samples: pd.DataFrame, n_steps: int = HIST
     """
     d = df.sort_values(["SEG_ID", "ISO_TIME"]).reset_index(drop=True)
     g = d.groupby("SEG_ID")
+    # Here, we find each sample's row in the track table, so its history can be read off it.
     key = d["SEG_ID"] + "|" + d["ISO_TIME"].astype(str)
     row_of = pd.Series(np.arange(len(d)), index=key)
     rows = row_of.loc[samples["SEG_ID"] + "|" + samples["ISO_TIME"].astype(str)].to_numpy()
 
     coslat0 = np.cos(np.radians(d["LAT"].to_numpy()))[rows]
     seq = np.zeros((len(rows), n_steps, len(STEP_FEATURES)), dtype=np.float32)
+    # Then, step by step back in time, the motion into each fix, its latitude and wind, and a
+    # flag saying whether that step really exists (padding stays at zero).
     for k in range(n_steps):
         la_a, lo_a = g["LAT"].shift(k).to_numpy()[rows], g["LON"].shift(k).to_numpy()[rows]
         la_b, lo_b = g["LAT"].shift(k + 1).to_numpy()[rows], g["LON"].shift(k + 1).to_numpy()[rows]
